@@ -1,12 +1,14 @@
 package uk.ac.ucl.protecs.objects.hosts;
 
 import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim;
+import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim.CAUSEOFDEATH;
 import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim.DISEASE;
 import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim.HOST;
 
 import sim.engine.SimState;
 import uk.ac.ucl.swise.behaviours.BehaviourNode;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +25,8 @@ import uk.ac.ucl.protecs.objects.locations.Household;
 import uk.ac.ucl.protecs.objects.locations.Location;
 import uk.ac.ucl.protecs.objects.locations.Workplace;
 import uk.ac.ucl.protecs.objects.locations.Location.LocationCategory;
+
+import uk.ac.ucl.protecs.behaviours.Demography.Births;
 
 
 public class Person extends Host {
@@ -75,14 +79,27 @@ public class Person extends Host {
 	private boolean isPregnant = false;
 	boolean gaveBirthLastYear = false;
 	boolean birthLogged = false;
-	Integer dayGaveBirth = Integer.MAX_VALUE;
+	Integer dayGaveBirth = Integer.MIN_VALUE;
 	Integer numberOfTimesWithCovid = 0;
 
+	// Birth status
+	Integer motherID = null;
+	boolean bornPreTerm = false;
+	boolean priorPreTerm = false;
+	boolean preTermLogged = false;
+	double gestationalAge = Double.MIN_VALUE;
+	Births birthTracker = null;
+
+
+	ArrayList<Integer> pastBirthDates = new ArrayList<Integer>();
+
+
+
 	// Malnutrition
-	private enum BMIStatus{UNDERWEIGHT, HEALTHYWEIGHT, OVERWEIGHT, OBESE}
+	public enum BMIStatus{UNDERWEIGHT, HEALTHYWEIGHT, OVERWEIGHT, OBESE}
 	
 	BMIStatus bmistatus = BMIStatus.HEALTHYWEIGHT; // Default at healthy weight
-	
+
 	boolean wasted = false;
 	boolean stunted = false;
 	// GBD indicated nutritional deficiencies
@@ -90,8 +107,8 @@ public class Person extends Host {
 	boolean iodine_malnutrition = false;
 	boolean vitamin_A_deficiency = false;
 	boolean dietary_iron_deficiency = false;
-	
-	
+
+
 	// bubble interaction counters
 	int number_of_interactions_at_work = Integer.MIN_VALUE;
 	int number_of_interactions_at_work_happened = 0;
@@ -274,11 +291,16 @@ public class Person extends Host {
 	 */	
 	
 	public void die(String cause){
+		myWorld.deathsInSim.computeIfAbsent(CAUSEOFDEATH.getValue(cause), k -> new ArrayList<>()).add(this);
 		if (cause == "COVID-19") {
 			isDead = true;
 			System.out.println(this.toString() + " has DIED from " + cause + " :( ");
 		}
-		if (cause == "Cholera") {
+		if (cause == "CHOLERA") {
+			isDead = true;
+			System.out.println(this.toString() + " has DIED from " + cause + " :( ");
+		}
+		if (cause == "NEONATALMORTALITY") {
 			isDead = true;
 			System.out.println(this.toString() + " has DIED from " + cause + " :( ");
 		}
@@ -687,7 +709,73 @@ public class Person extends Host {
 	public boolean isAdult() {
 		return this.age > 18;
 	}
+	
+	public void setAgeForTesting(int age_to_set) {
+		this.age = age_to_set;
+	}
+	public BMIStatus getBMIStatus() {
+		return bmistatus;
+	}
 
+	public void setBMIStatus(BMIStatus bmistatus) {
+		this.bmistatus = bmistatus;
+	}
+	
+	public boolean isBornPreTerm() {
+		return bornPreTerm;
+	}
+
+	public void setBornPreTerm(boolean bornPreTerm) {
+		this.bornPreTerm = bornPreTerm;
+	}
+	
+	public boolean hasPriorPreTerm() {
+		return priorPreTerm;
+	}
+
+	public void setPriorPreTerm(boolean priorPreTerm) {
+		this.priorPreTerm = priorPreTerm;
+	}
+	
+	public boolean isPreTermLogged() {
+		return preTermLogged;
+	}
+
+	public void setPreTermLogged(boolean preTermLogged) {
+		this.preTermLogged = preTermLogged;
+	}
+
+	public ArrayList<Integer> getPastBirthDates() {
+		return pastBirthDates;
+	}
+
+	public void addBirthDate(int date) {
+		this.pastBirthDates.add(date);
+	}
+	
+	public double getGestationalAge() {
+		return gestationalAge;
+	}
+
+	public void setGestationalAge(double weeksEarly) {
+		this.gestationalAge = weeksEarly;
+	}
+	
+	public Births getBirthTracker() {
+		return birthTracker;
+	}
+
+	public void setBirthTracker(Births birthTracker) {
+		this.birthTracker = birthTracker;
+	}
+	
+	public boolean hasDietary_iron_deficiency() {
+		return dietary_iron_deficiency;
+	}
+
+	public void setDietary_iron_deficiency(boolean dietary_iron_deficiency) {
+		this.dietary_iron_deficiency = dietary_iron_deficiency;
+	}
 	public boolean inAgeRange(int[] range) {
 		boolean toReturn = false;
 		if ((range[0] <= this.getAge()) && (this.getAge() <= range[1])) {
@@ -696,7 +784,14 @@ public class Person extends Host {
 		
 		return toReturn;
 	}
-	
+
+	public int getMotherID() {
+		return motherID;
+	}
+
+	public void setMotherID(Integer motherID) {
+		this.motherID = motherID;
+	}
 	public void fetchWater(Water waterFrom, Water waterTo) {
 		// fetch the water, assume that this is only collection of water and not consuming it.
 		if (waterFrom.getDiseaseSet().size() > 0) {
@@ -760,4 +855,5 @@ public class Person extends Host {
 				}
 		
 	}
+
 }

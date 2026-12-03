@@ -7,12 +7,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 import sim.engine.Steppable;
+import uk.ac.ucl.protecs.behaviours.Demography.Births;
 import uk.ac.ucl.protecs.objects.diseases.CoronavirusInfection;
 import uk.ac.ucl.protecs.objects.hosts.Person;
 import uk.ac.ucl.protecs.objects.locations.Location;
 import uk.ac.ucl.protecs.objects.locations.Location.LocationCategory;
 import uk.ac.ucl.protecs.sim.Params;
 import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim;
+import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim.CAUSEOFDEATH;
 import uk.ac.ucl.protecs.sim.WorldBankCovid19Sim.DISEASE;
 import uk.ac.ucl.protecs.objects.diseases.Disease.DISEASESTAGE;
 import uk.ac.ucl.swise.behaviours.BehaviourNode;
@@ -48,6 +50,9 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 	public double covid_severeToRecovery_std = 6.3 * Params.ticks_per_day;
 	public double covid_criticalToRecovery_mean = 18.1 * Params.ticks_per_day;
 	public double covid_criticalToRecovery_std = 6.3 * Params.ticks_per_day;
+	
+	// relative risk of critical covid (ICU admission level) from pregnancy Wang et al. 2022 https://www.sciencedirect.com/science/article/pii/S0735675722002170?ref=cra_js_challenge&fr=RR-1
+	public double covid_pregnancy_rr_critical = 2.23;
 	
 	// probability of staying at home if having covid taken from Makinde et al. 2021 https://genus.springeropen.com/articles/10.1186/s41118-021-00130-w
 	public double covid_prob_stay_at_home_mild = 0.707;
@@ -94,7 +99,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 			@Override
 			public double next(Steppable s, double time) {
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) { 
+				if (!((Person) i.getHost()).isAlive()) { 
 					return Double.MAX_VALUE;
 				}
 				//
@@ -217,7 +222,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 				
 				// while presympotmatic, the agent is still infectious
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				((Person) i.getHost()).infectNeighbours();
@@ -262,7 +267,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 				
 				// although asympotmatic, the agent is still infectious
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				((Person) i.getHost()).infectNeighbours();
@@ -309,7 +314,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 				
 				// the agent is infectious
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				((Person) i.getHost()).infectNeighbours();
@@ -360,7 +365,22 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 					    throw new IllegalArgumentException(
 					    		"probability out of bounds " + mySevereLikelihood
 					    );
-					}					
+					}
+					
+					// ======== pregnancy and covid interaction check here, the first time this is run, increase risk of ptb with covid infection ======
+					if (((Person) i.getHost()).isPregnant()) {
+						try {
+							Births birthTracker = ((Person) i.getHost()).getBirthTracker();
+							birthTracker.adjustPTBRiskWithCOVID(i.getDiseaseStage(), ((Person) i.getHost()).getBirthTracker(), time);
+						}
+						catch (NullPointerException e){
+							
+						}
+					}
+					
+					
+					
+					// == covid infection next step calculation
 					if(myWorld.random.nextDouble() < mySevereLikelihood){
 						double time_until_severe = myWorld.nextRandomLognormal(
 								covid_symptomaticToSevere_mean, 
@@ -412,7 +432,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 				
 				// the agent is infectious
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				((Person) i.getHost()).infectNeighbours();
@@ -436,12 +456,30 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 					i.setDiseaseStage(DISEASESTAGE.SEVERE);
 					double myCriticalLikelihood = myWorld.params.getLikelihoodByAge(
 							covid_infection_p_cri_by_age, covid_infection_age_params, ((Person) i.getHost()).getAge());
+					
+					// If this person is pregnant, increase the likelihood of critical illness
+					if (((Person) i.getHost()).isPregnant()) {
+						myCriticalLikelihood *= covid_pregnancy_rr_critical;
+					}
 
 					if (!((myCriticalLikelihood >= 0.0) && (myCriticalLikelihood <= 1.0))) {
 					    throw new IllegalArgumentException(
 					    		"probability out of bounds " + myCriticalLikelihood
 					    );
 					}	
+					
+					// ======== pregnancy and covid interaction check here, the first time this is run, increase risk of ptb with covid infection ======
+					if (((Person) i.getHost()).isPregnant()) {
+						// in testing, sometimes the pregnancy property is switched on without the full birth model being used, wrap this in a try/catch
+						try {
+							Births birthTracker = ((Person) i.getHost()).getBirthTracker();
+							birthTracker.adjustPTBRiskWithCOVID(i.getDiseaseStage(), ((Person) i.getHost()).getBirthTracker(), time);
+						}
+						catch (NullPointerException e){
+							
+						}
+					}
+					
 					
 					// determine if the patient will become sicker
 					if(myWorld.random.nextDouble() < myCriticalLikelihood){
@@ -496,7 +534,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 				
 				// the agent is infectious
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				((Person) i.getHost()).infectNeighbours();
@@ -581,7 +619,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 			public double next(Steppable s, double time) {
 
 				CoronavirusInfection i = (CoronavirusInfection) s;
-				if (((Person) i.getHost()).isDeadFromOther()) {
+				if (!((Person) i.getHost()).isAlive()) {
 					return Double.MAX_VALUE;
 				}
 				i.time_recovered = time;
@@ -629,7 +667,7 @@ public class CoronavirusDiseaseProgressionFramework extends DiseaseProgressionBe
 			public double next(Steppable s, double time) {
 				CoronavirusInfection i = (CoronavirusInfection) s;
 				// remove covid from person object
-				((Person) i.getHost()).die("COVID-19");
+				((Person) i.getHost()).die(CAUSEOFDEATH.COVID.key);
 				// Update the disease property
 				i.setDiseaseStage(DISEASESTAGE.CAUSEOFDEATH);
 

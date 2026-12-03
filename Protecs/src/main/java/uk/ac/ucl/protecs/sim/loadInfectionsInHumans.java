@@ -49,6 +49,10 @@ public class loadInfectionsInHumans{
 					continue;
 				}
 		
+				// get the day to begin disease modelling interactions
+				int infection_start_date = world.params.diseaseStartDate.get(d);
+				int ticks_to_start_date = infection_start_date * world.params.ticks_per_day;
+				
 				// schedule people here
 				//for(Person p: peopleHere)
 				//	schedule.scheduleRepeating(0, p);
@@ -76,7 +80,7 @@ public class loadInfectionsInHumans{
 						if (world.covidInfectiousFramework.covid_infection_age_params == null) {
 							world.covidInfectiousFramework.load_infection_params(world.params.dataDir  + world.params.infection_transition_params_filename);
 						}
-						CoronavirusInfection inf = new CoronavirusInfection(p, null, world.covidInfectiousFramework.getInfectedEntryPoint(l), world, 0);						
+						CoronavirusInfection inf = new CoronavirusInfection(p, null, world.covidInfectiousFramework.getInfectedEntryPoint(l), world, infection_start_date);						
 						if (inf.getBehaviourName().equals("asymptomatic")) {
 							inf.setDiseaseStage(DISEASESTAGE.ASYMPTOMATIC);
 							inf.setInfectionActive(true);
@@ -85,15 +89,15 @@ public class loadInfectionsInHumans{
 							inf.setDiseaseStage(DISEASESTAGE.MILD);
 							inf.setInfectionActive(true);
 						}
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						break;
 					}
 					case DUMMY_NCD:{
 						if (world.dummyNCDFramework == null) {
 							world.dummyNCDFramework = new DummyNonCommunicableDiseaseProgressionFramework(world);
 							}
-						DummyNonCommunicableDisease inf = new DummyNonCommunicableDisease(p, p, world.dummyNCDFramework.getStandardEntryPoint(), world, 0);			
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						DummyNonCommunicableDisease inf = new DummyNonCommunicableDisease(p, p, world.dummyNCDFramework.getStandardEntryPoint(), world, infection_start_date);			
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						usingDummyNCD = true;
 						break;
 					}
@@ -101,32 +105,32 @@ public class loadInfectionsInHumans{
 						if (world.dummyInfectiousFramework == null) {
 							world.dummyInfectiousFramework = new DummyInfectiousDiseaseProgressionFramework(world);
 						}
-						DummyInfectiousDisease inf = new DummyInfectiousDisease(p, null, world.dummyInfectiousFramework.getStandardEntryPoint(), world, 0);			
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						DummyInfectiousDisease inf = new DummyInfectiousDisease(p, null, world.dummyInfectiousFramework.getStandardEntryPoint(), world, infection_start_date);			
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						break;
 					}
 					case DUMMY_WATERBORNE:{
 						if (world.dummyWaterborneFramework == null) {
 							world.dummyWaterborneFramework = new DummyWaterborneDiseaseProgressionFramework(world);
 							}
-						DummyWaterborneDisease inf = new DummyWaterborneDisease(p, null, world.dummyWaterborneFramework.getStandardEntryPoint(), world, 0);			
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						DummyWaterborneDisease inf = new DummyWaterborneDisease(p, null, world.dummyWaterborneFramework.getStandardEntryPoint(), world, infection_start_date);			
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						break;
 					}
 					case CHOLERA:{
 						if (world.choleraFramework == null) {
 							world.choleraFramework = new CholeraDiseaseProgressionFramework(world);
 							}
-						Cholera inf = new Cholera(p, null, world.choleraFramework.getStandardEntryPoint(), world, 0);
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						Cholera inf = new Cholera(p, null, world.choleraFramework.getStandardEntryPoint(), world, infection_start_date);
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						break;
 						}
 					case HIV:{
 						if (world.hivFramework == null) {
 							world.hivFramework = new HIVDiseaseProgressionFramework(world);
 							}
-						HIV inf = new HIV(p, null, world.hivFramework.getStandardEntryPoint(), world, 0);
-						world.schedule.scheduleOnce(1, world.param_schedule_infecting, inf);
+						HIV inf = new HIV(p, null, world.hivFramework.getStandardEntryPoint(), world, infection_start_date);
+						world.schedule.scheduleOnce(ticks_to_start_date + 1, world.param_schedule_infecting, inf);
 						break;
 					}
 						default:

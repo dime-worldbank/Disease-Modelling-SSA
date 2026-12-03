@@ -9,6 +9,7 @@ import java.util.Random;
 import uk.ac.ucl.protecs.behaviours.*;
 import uk.ac.ucl.protecs.behaviours.diseaseProgression.DummyWaterborneDiseaseProgressionFramework;
 import uk.ac.ucl.protecs.behaviours.diseaseProgression.HIVDiseaseProgressionFramework;
+import uk.ac.ucl.protecs.behaviours.diseaseProgression.MalariaDiseaseProgressionFramework;
 import uk.ac.ucl.protecs.behaviours.diseaseProgression.DummyNonCommunicableDiseaseProgressionFramework;
 import uk.ac.ucl.protecs.objects.diseases.Disease;
 import uk.ac.ucl.protecs.objects.hosts.Person;
@@ -46,6 +47,8 @@ public class WorldBankCovid19Sim extends SimState {
 	public HashSet <OCCUPATION> occupationsInSim = null;
 	public Random random;
 	
+	public HashMap<CAUSEOFDEATH, ArrayList<Person>> deathsInSim = null;
+	
 	public ArrayList <Location> adminBoundaries = null;
 	
 	public ArrayList <CommunityLocation> communityLocations = null;
@@ -62,6 +65,7 @@ public class WorldBankCovid19Sim extends SimState {
 	public DummyInfectiousDiseaseProgressionFramework dummyInfectiousFramework = null;
 	public CholeraDiseaseProgressionFramework choleraFramework = null;
 	public HIVDiseaseProgressionFramework hivFramework = null;
+	public MalariaDiseaseProgressionFramework malariaFramework = null;
 	
 	public Demography demographyFramework = null;
 	public Params params = null;
@@ -73,6 +77,9 @@ public class WorldBankCovid19Sim extends SimState {
 	public String covidIncDeathOutputFilename = null;
 	public String otherIncDeathOutputFilename = null;
 	public String birthRateOutputFilename = null;
+	public String pretermBirthPrevalenceFilename = null;
+	public String birthIntervalFilename = null;
+	public String birthEarlinessFilename = null;
 	public String adminZonePopSizeOutputFilename = null;
 	public String covidCasesPerAdminZoneFilename = null; 
 	public String infections_export_filename = null;
@@ -99,6 +106,7 @@ public class WorldBankCovid19Sim extends SimState {
 	public static int param_schedule_lockdown = 0;
 	public static int param_schedule_movement = 1;
 	public static int param_schedule_updating_locations = 5;
+	public static int param_schedule_demography = 10;
 	public static int param_schedule_infecting = 10;
 	public static int param_schedule_calculate_statistics = 100;
 	public static int param_schedule_reporting = param_schedule_calculate_statistics + 1;
@@ -117,7 +125,7 @@ public class WorldBankCovid19Sim extends SimState {
 	// Create a enum list of diseases modelled currently, these will be used to categorise any infections a person may get over the course of the simulation.
 	public enum DISEASE{
 		DUMMY_NCD("DUMMY_NCD"), DUMMY_INFECTIOUS("DUMMY_INFECTIOUS"), DUMMY_WATERBORNE("DUMMY_WATERBORNE"), COVID("COVID-19"), COVIDSPURIOUSSYMPTOM("COVID-19_SPURIOUS_SYMPTOM"),
-		CHOLERA("CHOLERA"), HIV("HIV"), MALNUTRITION("MALNUTRITION");
+		CHOLERA("CHOLERA"), HIV("HIV"), MALNUTRITION("MALNUTRITION"), MALARIA("MALARIA"), ANEMIA("Dietary iron deficiency");
 
         public String key;
      
@@ -145,12 +153,55 @@ public class WorldBankCovid19Sim extends SimState {
         		return MALNUTRITION;
         	case "Protein-energy malnutrition":
         		return MALNUTRITION;
+        	case "Malaria":
+        		return MALARIA;
+        	case "Dietary iron deficiency":
+        		return ANEMIA;
+        	case "Anemia":
+        		return ANEMIA;
         	default:
         		throw new IllegalArgumentException();
         	}
         }
 	}
-
+	
+	public enum CAUSEOFDEATH{
+		DUMMY_NCD("DUMMY_NCD"), DUMMY_INFECTIOUS("DUMMY_INFECTIOUS"), DUMMY_WATERBORNE("DUMMY_WATERBORNE"), COVID("COVID-19"), 
+		CHOLERA("CHOLERA"), HIV("HIV"), MALARIA("MALARIA"), NEONATALMORTALITY("NEONATALMORTALITY"), OTHER("OTHER");
+		
+		public String key;
+	     
+		CAUSEOFDEATH(String key) { this.key = key; }
+    
+        public static CAUSEOFDEATH getValue(String x) {
+        	switch (x) {
+        	case "DUMMY_NCD":
+        		return DUMMY_NCD;
+        	case "DUMMY_INFECTIOUS":
+        		return DUMMY_INFECTIOUS;
+        	case "DUMMY_WATERBORNE":
+        		return DUMMY_WATERBORNE;
+        	case "COVID-19":
+        		return COVID;
+        	case "CHOLERA":
+        		return CHOLERA;
+        	case "HIV":
+        		return HIV;
+        	case "HIV/AIDS":
+        		return HIV;
+        	case "Malaria":
+        		return MALARIA;
+        	case "NEONATALMORTALITY":
+        		return NEONATALMORTALITY;
+        	case "OTHER":
+        		return OTHER;
+        	default:
+        		throw new IllegalArgumentException();
+        	}
+        }
+	
+	}
+	
 	public enum HOST{
 		PERSON("PERSON"), WATER("WATER");
 		
@@ -205,7 +256,7 @@ public class WorldBankCovid19Sim extends SimState {
 		
 		
 		// RESET SEED
-		random = new Random(this.seed());
+//		random = new Random(this.seed());
 
 		// initialise the agent storage
 		// holders for construction
@@ -217,7 +268,8 @@ public class WorldBankCovid19Sim extends SimState {
 		personsToAdminBoundary = new HashMap <Location, ArrayList<Person>>();
 		// initialise occupations in sim
 		occupationsInSim = new HashSet <OCCUPATION>(); 
-		
+		// initialise the deaths in simulation
+		deathsInSim = new HashMap<CAUSEOFDEATH, ArrayList<Person>>();
 		// load the population
 		LoadPopulation.load_population(params.dataDir + params.population_filename, this);
 		
@@ -243,7 +295,10 @@ public class WorldBankCovid19Sim extends SimState {
 		if (this.params.prevalenceLineList != null) {
 			loadEndemicConditions.seed_endemic_conditions(this);
 		}
-		
+		// load in the BMI status of the population
+		if (this.params.population_BMI_filename != null) {
+			loadEndemicConditions.seed_BMI_status(this);
+		}
 		// ======================================================= cholera set up ====================================================================
 		// set up things needed to model water
 		
@@ -382,7 +437,8 @@ public class WorldBankCovid19Sim extends SimState {
 				// if biologically female and below 50, trigger checks for giving birth each year
 				if ((((Person) a).getSex().equals(SEX.FEMALE)) && (((Person) a).getAge() < 50)) {
 					Demography.Births agentBirths = demographyFramework.new Births(a, this);
-					schedule.scheduleOnce(0, this.param_schedule_reporting, agentBirths);
+					schedule.scheduleOnce(0, this.param_schedule_demography, agentBirths);
+					a.setBirthTracker(agentBirths);
 				}
 			}
 		}
